@@ -290,3 +290,98 @@ Una observación honesta: **encolar con nodos fue más lento que `push`** (24–
 **Por qué `shift()` es O(n):** un arreglo guarda sus elementos en posiciones consecutivas numeradas desde 0. Al sacar el elemento de la posición 0, los demás deben quedar en 0, 1, 2…, así que cada uno se corre una posición hacia adelante: n−1 movimientos por cada `shift()`. (Los motores de JavaScript tienen optimizaciones para arreglos pequeños, pero con 100.000 elementos el costo aparece, como muestra la medición.) La cola con nodos no mueve nada: "sacar" es cambiar una referencia.
 
 **Conclusión:** para una sala de espera con decenas de turnos ambas servirían. La cola con nodos se justifica por el escalamiento: su costo por operación no depende de cuántos turnos haya, y el del arreglo sí.
+
+---
+
+## Sesión 6: recepción con prioridad y simulación del sábado
+
+### Cálculo manual (antes de programar)
+
+Horas en minutos desde las 0:00 (8:00 = 480). Cada atención dura 20 minutos, un solo consultorio. Regla: urgencias antes que generales; dentro de cada tipo, orden de llegada; solo se atiende a quien **ya llegó**. Si alguien llega justo en el minuto en que el consultorio queda libre, cuenta como ya llegado.
+
+Llegadas:
+
+| Mascota | Tipo | Llegada | Min |
+|---|---|---|---|
+| Toby | General | 8:00 | 480 |
+| Max | General | 8:05 | 485 |
+| Luna | Urgencia | 8:10 | 490 |
+| Simón | General | 8:20 | 500 |
+| Kira | Urgencia | 8:25 | 505 |
+| Nala | General | 8:40 | 520 |
+| Rocky | Urgencia | 9:00 | 540 |
+
+Razonamiento, momento a momento (cada vez que el consultorio queda libre):
+
+```
+8:00 (480) Consultorio libre. Solo ha llegado Toby (G).
+           Esperando: Toby.                       → atiende a TOBY, 8:00–8:20.
+8:20 (500) Libre. Han llegado Max (G, 8:05), Luna (U, 8:10) y Simón (G, 8:20).
+           Esperando: urgencias [Luna], generales [Max, Simón].
+           Hay una urgencia                       → atiende a LUNA, 8:20–8:40.
+8:40 (520) Libre. Llegaron Kira (U, 8:25) y Nala (G, 8:40).
+           Urgencias [Kira], generales [Max, Simón, Nala].
+           Hay una urgencia                       → atiende a KIRA, 8:40–9:00.
+9:00 (540) Libre. Rocky (U) llega justo a las 9:00 → ya llegó.
+           Urgencias [Rocky], generales [Max, Simón, Nala].
+           Hay una urgencia                       → atiende a ROCKY, 9:00–9:20.
+9:20 (560) Libre. Sin urgencias. Generales [Max, Simón, Nala] → MAX, 9:20–9:40.
+9:40 (580) → SIMÓN, 9:40–10:00.
+10:00 (600) → NALA, 10:00–10:20.
+```
+
+Resultado esperado:
+
+| # | Mascota | Tipo | Llegada | Atención | Espera |
+|---|---|---|---|---|---|
+| 1 | Toby | General | 8:00 | 8:00 | 0 min |
+| 2 | Luna | Urgencia | 8:10 | 8:20 | 10 min |
+| 3 | Kira | Urgencia | 8:25 | 8:40 | 15 min |
+| 4 | Rocky | Urgencia | 9:00 | 9:00 | 0 min |
+| 5 | Max | General | 8:05 | 9:20 | 75 min |
+| 6 | Simón | General | 8:20 | 9:40 | 80 min |
+| 7 | Nala | General | 8:40 | 10:00 | 80 min |
+
+Promedios esperados:
+- Urgencias: (10 + 15 + 0) / 3 = 25 / 3 = **8,33 min**
+- Generales: (0 + 75 + 80 + 80) / 4 = 235 / 4 = **58,75 min**
+
+Dos observaciones: Toby fue atendido primero solo porque estaba solo a las 8:00 (nadie más había llegado); y Rocky, aunque es urgencia, no desplaza a nadie que esté en consulta: espera a que el consultorio quede libre, y como llegó justo a esa hora, no espera nada.
+
+### Resultado del programa y comparación con el cálculo manual
+
+`node src/simulacion.js`:
+
+```
+#  Mascota  Tipo      Llegada  Atención  Espera
+1  Toby     General   8:00     8:00      0 min
+2  Luna     Urgencia  8:10     8:20      10 min
+3  Kira     Urgencia  8:25     8:40      15 min
+4  Rocky    Urgencia  9:00     9:00      0 min
+5  Max      General   8:05     9:20      75 min
+6  Simón    General   8:20     9:40      80 min
+7  Nala     General   8:40     10:00     80 min
+
+Espera promedio urgencias: 8.33 min
+Espera promedio generales: 58.75 min
+Último paciente termina a las 10:20
+```
+
+| Dato | Cálculo manual | Programa | ¿Coincide? |
+|---|---|---|---|
+| Orden de atención | Toby, Luna, Kira, Rocky, Max, Simón, Nala | igual | Sí |
+| Hora de inicio de cada mascota | 8:00, 8:20, 8:40, 9:00, 9:20, 9:40, 10:00 | igual | Sí |
+| Esperas (min) | 0, 10, 15, 0, 75, 80, 80 | igual | Sí |
+| Promedio urgencias | 8,33 | 8,33 | Sí |
+| Promedio generales | 58,75 | 58,75 | Sí |
+
+**El programa coincidió con el cálculo manual a la primera, así que no hay un error que documentar** (síntoma, hipótesis y corrección). Lo que sí se verificó con un script de comprobación aparte, escrito de forma independiente del código de la simulación: ninguna mascota se atiende antes de llegar, ninguna consulta general se atiende con una urgencia esperando, el orden de llegada se respeta dentro de cada tipo y las atenciones no se solapan. También se probaron una lista vacía y llegadas con huecos (consultorio ocioso) sin errores.
+
+**Decisión de diseño que importa:** el caso de Rocky, que llega a las 9:00 en el mismo minuto en que el consultorio queda libre. El programa registra las llegadas con `horaLlegada <= reloj` (no `<`) *antes* de llamar al siguiente. Con `<`, Rocky no se vería a las 9:00 y el consultorio atendería a Max (general) con una urgencia ya en la puerta, violando la política.
+
+### Complejidad
+| Operación | Complejidad |
+|---|---|
+| `registrarLlegada` | O(1) |
+| `llamarSiguiente` | O(1) |
+| `simular` con n turnos | O(n): cada turno se encola y desencola una vez |
