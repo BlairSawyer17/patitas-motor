@@ -385,3 +385,75 @@ Espera promedio generales: 58.75 min
 | `registrarLlegada` | O(1) |
 | `llamarSiguiente` | O(1) |
 | `simular` con n turnos | O(n): cada turno se encola y desencola una vez |
+
+---
+
+## Sesión 7: pila LIFO y deshacer/rehacer
+
+### Decisión: `Pila` con nodos (no con arreglo)
+
+Las dos opciones dan O(1) para apilar y desapilar, pero:
+
+- **Nodos:** apilar y desapilar solo cambian la referencia `tope`; es O(1) en el **peor caso**. Reutiliza `Nodo`, igual que `Cola`, y el diseño queda simétrico.
+- **Arreglo (`push`/`pop`):** también es rápido, pero `push` es O(1) solo **amortizado**: de vez en cuando el arreglo debe crecer y copiar todo. Para un "deshacer" que debe responder siempre al instante, y dado que el criterio pide O(1), se prefirió la garantía estricta de los nodos.
+- **Costo de la decisión:** un objeto `Nodo` por elemento y menos localidad en memoria que un arreglo. Con las pocas decenas de acciones que hace una recepcionista, no se nota.
+
+```
+tope
+  │
+  ▼
+[agregar C|●]──►[agregar B|●]──►[agregar A|null]      apilar = nuevo nodo al frente
+                                                      desapilar = tope pasa al siguiente
+```
+
+### Diseño de las acciones reversibles
+
+Cada acción es un objeto que dice qué se hizo y con qué datos se revierte:
+
+| Acción | Objeto guardado | Para **deshacer** | Para **rehacer** |
+|---|---|---|---|
+| `agregar` | `{tipo, mascota, atencion}` | eliminar esa atención del historial | volver a agregarla al final |
+| `eliminar` | `{tipo, mascota, atencion, despuesDe}` | reinsertar la atención en su lugar: al inicio si `despuesDe` es `null`, o después de `despuesDe` | volver a eliminarla |
+
+Detalles importantes:
+- `despuesDe` guarda qué atención estaba justo antes de la eliminada. Así deshacer la devuelve a su **posición exacta** (cabeza, intermedio o cola; `insertarDespuesDe` actualiza la cola si hace falta).
+- Las atenciones se comparan por **identidad** (`===`), no por contenido: si hay dos atenciones idénticas, se revierte exactamente la que se hizo.
+- Las pilas funcionan porque las acciones se revierten en orden inverso: cuando se deshace la acción *k*, el historial está exactamente como lo dejó esa acción.
+- Regla de editor: `agregar` y `eliminar` vacían la pila de rehacer (se reemplaza por una pila nueva, O(1)). `deshacer` y `rehacer` **no** la vacían.
+- `eliminar` sobre algo inexistente (o una mascota sin historial) devuelve `null` y **no** registra acción: no habría nada que deshacer.
+- `deshacer()` y `rehacer()` con la pila vacía devuelven `null` sin error.
+
+### Traza: estado de las dos pilas en los ocho pasos
+
+Se usó la mascota Lola con tres atenciones A, B y C. Las pilas se leen de **tope a base** (el primer elemento es el que saldría primero).
+
+| Paso | Acción | Historial de Lola | Pila deshacer (tope → base) | Pila rehacer (tope → base) |
+|---|---|---|---|---|
+| 1 | agregar A | A | agregar A | (vacía) |
+| 2 | agregar B | A, B | agregar B → agregar A | (vacía) |
+| 3 | eliminar A | B | eliminar A → agregar B → agregar A | (vacía) |
+| 4 | deshacer | A, B | agregar B → agregar A | eliminar A |
+| 5 | deshacer | A | agregar A | agregar B → eliminar A |
+| 6 | rehacer | A, B | agregar B → agregar A | eliminar A |
+| 7 | agregar C | A, B, C | agregar C → agregar B → agregar A | (vacía) |
+| 8 | rehacer | A, B, C | agregar C → agregar B → agregar A | (vacía) |
+
+Lectura de los pasos clave:
+- **Paso 3 → 4:** deshacer la eliminación de A reinserta A *al inicio* (`despuesDe` era `null`): el historial vuelve a ser `A, B`, y la acción pasa a la pila de rehacer.
+- **Paso 5:** el segundo deshacer revierte "agregar B" (quita B del final); la pila de rehacer ahora tiene dos acciones, con "agregar B" encima.
+- **Paso 6:** rehacer solo reaplica la del tope ("agregar B"); "eliminar A" sigue pendiente en rehacer.
+- **Paso 7:** `agregar C` es una acción nueva: la pila de rehacer queda **vacía**. "Eliminar A" ya no se puede rehacer.
+- **Paso 8:** `rehacer` no tiene efecto (devuelve `null`): historial y pilas quedan idénticos al paso 7.
+
+Verificado después de cada paso: el contenido del historial, ambas pilas y la integridad de la lista (`tamanio` igual a los nodos reales, `cola` es el último nodo y su `siguiente` es `null`). También se probó deshacer/rehacer con pilas vacías, deshacer la eliminación de la cabeza, de un nodo intermedio y de la cola, y atenciones idénticas.
+
+### Complejidad
+
+| Operación | Complejidad | Por qué |
+|---|---|---|
+| `Pila.apilar`, `desapilar`, `verTope`, `estaVacia`, `tamanio` | **O(1)** | solo cambian o leen `tope` y el contador; sin ciclos |
+| `Editor.agregar` | O(1) | `agregarAlFinal` + un `apilar` + crear una pila vacía |
+| `Editor.eliminar` | O(n) | recorre el historial (para guardar `despuesDe` y para eliminar) |
+| `Editor.deshacer` / `rehacer` | O(n) peor caso | la `Pila` es O(1), pero revertir toca la `ListaEnlazada`: quitar un nodo o insertar después de otro requiere ubicarlo. Casos de O(1): reinsertar en la cabeza |
+
+Una limitación conocida: deshacer un "agregar" cuesta O(n) porque eliminar el último nodo de una lista simplemente enlazada exige recorrerla hasta el penúltimo (ver sesión 3). El costo es irrelevante para historiales de decenas de atenciones; si fuera un problema, la solución sería una lista doblemente enlazada.
