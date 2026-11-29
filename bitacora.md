@@ -171,3 +171,40 @@ En una lista **simplemente enlazada** cada nodo solo conoce al siguiente, nunca 
 
 ### Casos borde probados
 Eliminar en lista vacía · eliminar el único nodo · eliminar la cabeza · eliminar la cola · eliminar algo inexistente · insertar después de la cola (más intermedio, búsqueda y condición repetida).
+
+---
+
+## Sesión 4: registro clínico (v0.1)
+
+### Diseño
+`RegistroClinico` **compone** una `ListaEnlazada` por mascota y las indexa en un `Map` (nombre → historial). El `Map` resuelve "¿cuál es el historial de Toby?" en O(1) promedio; la lista resuelve el orden cronológico y las inserciones/correcciones.
+
+```
+RegistroClinico
+ └─ historiales: Map
+      ├─ "Lola" ─► cabeza → [02/02]──►[15/03]──►[20/05|null] ←── cola
+      ├─ "Toby" ─► cabeza → [10/01]──►[12/01]──►[05/04|null] ←── cola
+      └─ "Mía"  ─► cabeza → [18/02]──►[25/02|null] ←── cola
+```
+
+### Nota sobre "última vacunación" con `buscar`
+`buscar` devuelve la **primera** coincidencia. Con una sola vacunación por mascota eso bastaría, pero con varias devolvería la más antigua. Por eso la condición que se le pasa recuerda la última atención que cumple y devuelve `false`, de modo que `buscar` recorre todo el historial y la respuesta queda en esa variable. Está probado con un caso de dos vacunas (devuelve la más reciente). Si esta consulta se vuelve frecuente, conviene agregar `buscarUltimo(condicion)` a la lista o guardar la última vacunación al registrarla.
+
+### Tabla comparativa: ListaEnlazada (con `cabeza` y `cola`) vs arreglo
+
+n = número de atenciones.
+
+| Operación | ListaEnlazada | Arreglo | Explicación |
+|---|---|---|---|
+| Agregar al final | **O(1)** | **O(1)** amortizado | La lista usa `cola`. El arreglo (`push`) es O(1) casi siempre; ocasionalmente debe crecer y copiar todo. |
+| Agregar al inicio | **O(1)** | **O(n)** | La lista solo cambia `cabeza`. El arreglo (`unshift`) debe correr todos los elementos una posición. |
+| Acceder a la atención número k | **O(k)** ≈ O(n) | **O(1)** | La lista debe avanzar nodo por nodo desde la cabeza. El arreglo salta directo por índice. |
+| Buscar (por condición) | **O(n)** | **O(n)** | Ambas revisan elemento por elemento en el peor caso. |
+| Eliminar la primera (la cabeza) | **O(1)** | **O(n)** | La lista mueve `cabeza` al siguiente. El arreglo (`shift`) corre todos los elementos. |
+
+Aclaraciones:
+- "Eliminar la primera" se interpreta como eliminar la primera atención del historial (`eliminar(() => true)`, que cae en el caso cabeza y es O(1)). Eliminar el primer elemento que cumple una condición cualquiera es O(n) en ambas estructuras: buscarlo cuesta O(n) y en el arreglo además hay que correr elementos.
+- La complejidad asintótica no cuenta todo: los arreglos usan memoria contigua y suelen ser más rápidos en la práctica para tamaños pequeños. Un historial veterinario tiene pocas decenas de atenciones, así que la diferencia real es mínima; la comparación importa para entender cómo escala cada estructura.
+
+### Conclusión para Patitas
+El historial crece por el final (atenciones nuevas) y recibe inserciones al inicio (digitalización de papel) y correcciones intermedias: casos donde la lista enlazada con `cola` es natural. Lo que la lista hace mal es el acceso por posición ("la atención número k"), y ese caso no es el principal aquí.
