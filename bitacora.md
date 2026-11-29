@@ -457,3 +457,102 @@ Verificado después de cada paso: el contenido del historial, ambas pilas y la i
 | `Editor.deshacer` / `rehacer` | O(n) peor caso | la `Pila` es O(1), pero revertir toca la `ListaEnlazada`: quitar un nodo o insertar después de otro requiere ubicarlo. Casos de O(1): reinsertar en la cabeza |
 
 Una limitación conocida: deshacer un "agregar" cuesta O(n) porque eliminar el último nodo de una lista simplemente enlazada exige recorrerla hasta el penúltimo (ver sesión 3). El costo es irrelevante para historiales de decenas de atenciones; si fuera un problema, la solución sería una lista doblemente enlazada.
+
+---
+
+## Sesión 8: integración y versión v0.2
+
+### Cómo encajan las piezas
+
+```
+llegadasSabado ──► Recepcion ──────────────► consultorio (reloj, 20 min por atención)
+                   ├─ Cola urgencias  (FIFO)       │
+                   └─ Cola generales  (FIFO)       │ atención terminada
+                                                   ▼
+                                               Editor ──► RegistroClinico ──► Map ──► ListaEnlazada (historial)
+                                               ├─ Pila deshacer (LIFO)
+                                               └─ Pila rehacer  (LIFO)
+```
+
+La simulación avanza por eventos. Cada vez que el consultorio queda libre: se registran las llegadas ya ocurridas, `Recepcion` llama al siguiente (urgencias primero), se calcula su espera y, al terminar la atención, el `Editor` la agrega al historial de la mascota.
+
+### Error de la recepcionista y su corrección
+
+Se simuló que la atención de **Kira** (herida en pata) se registra por error en el historial de **Luna**. El programa lo detecta con una comprobación: después de registrar, busca (con `buscar`) esa atención en el historial de la mascota que se atendió y no la encuentra. Entonces:
+
+1. `editor.deshacer()` revierte el registro equivocado (la atención sale del historial de Luna y pasa a la pila de rehacer).
+2. `editor.agregar('Kira', atencion)` registra la atención en el historial correcto, y como es una acción nueva **vacía la pila de rehacer**: el error ya no se puede "rehacer" por accidente.
+
+Resultado: Luna conserva solo su propia atención (1), Kira queda con la suya (1), y la pila de deshacer termina con 7 acciones (las siete correctas) y la de rehacer con 0.
+
+### Salida de `node src/simulacion.js`
+
+```
+=== Reporte de atención – mañana del sábado ===
+#  Mascota  Tipo      Llegada  Atención  Espera
+1  Toby     General   8:00     8:00      0 min
+2  Luna     Urgencia  8:10     8:20      10 min
+3  Kira     Urgencia  8:25     8:40      15 min
+4  Rocky    Urgencia  9:00     9:00      0 min
+5  Max      General   8:05     9:20      75 min
+6  Simón    General   8:20     9:40      80 min
+7  Nala     General   8:40     10:00     80 min
+
+Espera promedio urgencias: 8.33 min
+Espera promedio generales: 58.75 min
+Último paciente termina a las 10:20
+
+=== Incidente de recepción ===
+- 9:00: la atención de Kira ("Herida en pata") quedó en el historial de Luna. Se corrige con deshacer y se registra en el historial correcto.
+- Pila de deshacer: 7 acciones. Pila de rehacer: 0 (registrar la atención correcta vació lo que se podía rehacer).
+
+=== Historial actualizado de las mascotas atendidas ===
+Toby (4 atenciones)
+  1. 10/01 | Consulta por cojera | Dr. Gómez | $60.000
+  2. 12/01 | Radiografía de pata | Dr. Gómez | $120.000
+  3. 05/04 | Vacunación anual | Dra. Ríos | $85.000
+  4. 28/11 | Control de vacunas | Sin asignar | $0
+Luna (1 atención)
+  1. 28/11 | Intoxicación | Sin asignar | $0
+Kira (1 atención)
+  1. 28/11 | Herida en pata | Sin asignar | $0
+Rocky (1 atención)
+  1. 28/11 | Dificultad para respirar | Sin asignar | $0
+Max (1 atención)
+  1. 28/11 | Revisión de piel | Sin asignar | $0
+Simón (1 atención)
+  1. 28/11 | Corte de uñas | Sin asignar | $0
+Nala (1 atención)
+  1. 28/11 | Desparasitación | Sin asignar | $0
+
+Verificación: 7 de 7 atenciones están en el historial correcto.
+
+=== Fin de la mañana: ¿queda alguien en la sala? ===
+Aviso: la sala de espera está vacía, no hay nadie a quien llamar.
+```
+
+### Casos borde cubiertos
+- **Sala vacía:** `llamarConSeguridad` muestra el aviso "la sala de espera está vacía" y devuelve `null`; `Recepcion.llamarSiguiente` también devuelve `null` en vez de lanzar un error. Dentro de la simulación, si el consultorio queda libre y no hay nadie esperando, el reloj salta a la próxima llegada.
+- **Llegada justo cuando el consultorio queda libre** (Rocky a las 9:00): cuenta como ya llegado (ver sesión 6).
+- **Deshacer/rehacer con pilas vacías:** devuelven `null` sin error (ver sesión 7).
+- **Tipo de turno desconocido:** `registrarLlegada` lanza un error explícito en lugar de colocar al paciente en una cola equivocada.
+
+### Estructuras del motor (v0.2)
+
+| Estructura | Principio | Uso en Patitas | Operaciones principales y complejidad |
+|---|---|---|---|
+| `Nodo` | Bloque básico (dato + enlace) | Pieza de la que se construyen lista, cola y pila | Crear un nodo: O(1) |
+| `ListaEnlazada` (cabeza y cola) | Secuencial | Historial clínico de cada mascota, en orden cronológico | `agregarAlInicio`, `agregarAlFinal`, `estaVacia`, `obtenerTamanio`: **O(1)** · `recorrer`, `aArreglo`: O(n) · `buscar`, `insertarDespuesDe`, `eliminar`: O(n) peor caso (O(1) si el nodo es la cabeza) |
+| `Cola` (frente y final) | **FIFO** | Sala de espera: una cola de urgencias y otra de generales | `encolar`, `desencolar`, `verFrente`, `estaVacia`, `tamanio`: **O(1)** |
+| `Pila` (tope) | **LIFO** | Pilas de deshacer y de rehacer de la recepcionista | `apilar`, `desapilar`, `verTope`, `estaVacia`, `tamanio`: **O(1)** |
+| `Map` (dentro de `RegistroClinico`) | Acceso por clave | Encontrar el historial de una mascota por su nombre | Obtener / insertar por clave: O(1) promedio |
+| `RegistroClinico` | Composición: `Map` + una `ListaEnlazada` por mascota | Guarda todos los historiales | `registrarAtencion`: O(1) · `obtenerHistorial`: O(1) promedio · `costoTotal`, `ultimaVacunacion`: O(n) |
+| `Recepcion` | Composición: dos `Cola` + prioridad | Política de urgencias antes que generales | `registrarLlegada`: O(1) · `llamarSiguiente`: O(1) |
+| `Editor` | Composición: `RegistroClinico` + dos `Pila` | Corregir errores con deshacer y rehacer | `agregar`: O(1) · `eliminar`: O(n) · `deshacer`, `rehacer`: O(n) peor caso (por la lista; las pilas son O(1)) |
+
+Qué estructura resuelve qué: **FIFO** cuando importa quién llegó primero (la sala de espera); **LIFO** cuando importa lo último que se hizo (deshacer); **secuencial** cuando importa el orden y hay que insertar o corregir en cualquier punto (el historial).
+
+### Aprendizajes de esta versión
+- Una estructura no es "mejor" en abstracto: la cola gana en la sala de espera porque nadie necesita acceder al turno número k, y la lista gana en el historial porque se agrega al final y se corrige en medio.
+- La complejidad de una clase compuesta es la de la peor pieza que toca: `deshacer` es O(n) no por la `Pila` sino por la `ListaEnlazada` que revierte.
+- Un control automático ("¿quedó en el historial de su mascota?") detecta errores de registro sin depender de que alguien los note.
