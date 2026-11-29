@@ -208,3 +208,85 @@ Aclaraciones:
 
 ### Conclusión para Patitas
 El historial crece por el final (atenciones nuevas) y recibe inserciones al inicio (digitalización de papel) y correcciones intermedias: casos donde la lista enlazada con `cola` es natural. Lo que la lista hace mal es el acceso por posición ("la atención número k"), y ese caso no es el principal aquí.
+
+---
+
+## Sesión 5: cola FIFO con nodos
+
+### Dibujo previo: estado de la cola con `frente` y `final`
+
+Se encolan Lola, Toby y Mía, y luego se desencola una vez.
+
+```
+Cola nueva
+  frente → null        final → null        cantidad = 0
+
+encolar(Lola)   (cola vacía: el nodo es frente y final)
+  frente → [Lola|null] ←── final             cantidad = 1
+
+encolar(Toby)   (final.siguiente = nuevo; final = nuevo)
+  frente → [Lola|●]──►[Toby|null] ←── final  cantidad = 2
+
+encolar(Mía)
+  frente → [Lola|●]──►[Toby|●]──►[Mía|null] ←── final     cantidad = 3
+
+desencolar()  → devuelve Lola   (frente = frente.siguiente)
+  frente → [Toby|●]──►[Mía|null] ←── final   cantidad = 2
+           [Lola] queda fuera: nadie la apunta (se limpia su enlace)
+```
+
+Qué cambia en cada operación:
+
+| Operación | Referencias que cambian | `frente` | `final` |
+|---|---|---|---|
+| `encolar` en cola vacía | frente, final | = nuevo | = nuevo |
+| `encolar` con elementos | `final.siguiente`, final | no cambia | = nuevo |
+| `desencolar` con varios | frente | = frente.siguiente | no cambia |
+| `desencolar` el último | frente, final | `null` | `null` |
+| `desencolar` en cola vacía | nada | `null` | `null` (devuelve `null`) |
+
+El caso delicado es desencolar el último elemento: si solo se mueve `frente`, `final` quedaría apuntando a un nodo que ya salió. Por eso, cuando `frente` queda en `null`, `final` también se pone en `null`.
+
+### Medición: 100.000 turnos, `Cola` (nodos) vs arreglo (`push`/`shift`)
+
+Cada turno es `{ mascota, tutor, horaLlegada, motivo }`. Se midió con `console.time` en `pruebas/cola.js` (Node 22). Tres corridas, en milisegundos:
+
+| Operación | Corrida 1 | Corrida 2 | Corrida 3 |
+|---|---|---|---|
+| `Cola` (nodos) · encolar 100.000 | 23,5 | 26,7 | 34,6 |
+| `Cola` (nodos) · desencolar 100.000 | 6,3 | 4,9 | 6,9 |
+| Arreglo · `push` 100.000 | 7,2 | 6,4 | 5,3 |
+| Arreglo · `shift` 100.000 | **829,6** | **818,7** | **869,7** |
+
+Los tiempos exactos dependen de la máquina; lo que importa es la proporción. Desencolar los 100.000 turnos con `shift()` tardó unas **150 veces más** que con la `Cola`.
+
+Prueba de escalamiento (desencolar todos los turnos, una sola corrida por tamaño):
+
+| Turnos | `Cola` desencolar | Arreglo `shift` | `shift` vs tamaño anterior |
+|---|---|---|---|
+| 25.000 | 2,3 ms | 56,9 ms | |
+| 50.000 | 5,8 ms | 254,5 ms | ×4,5 |
+| 100.000 | 0,7 ms | 947,5 ms | ×3,7 |
+| 200.000 | 1,4 ms | 3.445,5 ms | ×3,6 |
+
+Al duplicar los turnos, el tiempo de `shift` se multiplica por cerca de 4; el de la `Cola` no crece de forma apreciable (los milisegundos sueltos son ruido de la medición). Eso es el comportamiento cuadrático esperado: n operaciones que cuestan O(n) cada una suman O(n²).
+
+Una observación honesta: **encolar con nodos fue más lento que `push`** (24–35 ms contra 5–7 ms). Ambos son O(1), pero la cola crea un objeto `Nodo` por cada turno y el arreglo solo guarda la referencia en un bloque contiguo de memoria. Es el costo constante de los nodos. No cambia la complejidad, pero muestra que "O(1)" no significa "igual de rápido".
+
+### Complejidad de cada operación
+
+| Operación | `Cola` (nodos) | Arreglo (`push` / `shift`) |
+|---|---|---|
+| Encolar | **O(1)** | **O(1)** amortizado (`push`) |
+| Desencolar | **O(1)** | **O(n)** (`shift`) |
+| Ver el frente | **O(1)** | O(1) (`arr[0]`) |
+| ¿Está vacía? | **O(1)** | O(1) (`arr.length === 0`) |
+| Tamaño | **O(1)** | O(1) (`arr.length`) |
+
+**Por qué `encolar` es O(1) en la cola:** la referencia `final` apunta directo al último nodo; basta enlazar el nuevo y mover `final`. No hay ciclo.
+
+**Por qué `desencolar` es O(1) en la cola:** el elemento a sacar es el que apunta `frente`; se mueve `frente` al siguiente nodo y listo. Ningún otro nodo se toca.
+
+**Por qué `shift()` es O(n):** un arreglo guarda sus elementos en posiciones consecutivas numeradas desde 0. Al sacar el elemento de la posición 0, los demás deben quedar en 0, 1, 2…, así que cada uno se corre una posición hacia adelante: n−1 movimientos por cada `shift()`. (Los motores de JavaScript tienen optimizaciones para arreglos pequeños, pero con 100.000 elementos el costo aparece, como muestra la medición.) La cola con nodos no mueve nada: "sacar" es cambiar una referencia.
+
+**Conclusión:** para una sala de espera con decenas de turnos ambas servirían. La cola con nodos se justifica por el escalamiento: su costo por operación no depende de cuántos turnos haya, y el del arreglo sí.
