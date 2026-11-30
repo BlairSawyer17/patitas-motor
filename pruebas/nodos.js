@@ -1,4 +1,4 @@
-const Nodo = require('../src/Nodo');
+const Nodo = require('../src/estructuras/Nodo');
 
 // 1. Tres nodos con las atenciones de Lola (gata, 4 años)
 const nodo1 = new Nodo({ fecha: '02/02', motivo: 'Vacunación',      veterinario: 'Dra. Ríos',  costo: 85000 });

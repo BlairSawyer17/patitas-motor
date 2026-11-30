@@ -877,3 +877,63 @@ Ambas son O(n), pero la recursiva es entre 3 y 8 veces más lenta: crear y destr
 | Imprimir al revés | **Recursiva** (`imprimirAlReves`) | Es el caso donde la recursión se justifica: cualquier alternativa no destructiva necesita O(n) de memoria de todos modos (arreglo o pila), y la recursiva es la más corta y clara. Riesgo aceptado: falla pasados unos 10.000 atenciones por mascota, muy por encima de un historial real (decenas). Si algún día hiciera falta, se reemplaza por un arreglo con `reverse()` |
 
 Regla general que me llevo: la recursión es excelente cuando la **estructura es recursiva** (el catálogo anidado, con profundidad pequeña); sobre una lista enlazada larga, cuya "profundidad" es su largo, el ciclo es más seguro y más rápido.
+
+---
+
+## Sesión 12: demostración final y versión v1.0
+
+### Qué se hizo
+- Se organizó `src/` en `estructuras/` (Nodo, ListaEnlazada, Cola, Pila) y `dominio/` (RegistroClinico, Recepcion, Editor, catálogo), con `git mv` para conservar el historial de cada archivo, y se corrigieron todas las rutas de `require`. Regla de dependencias: `dominio/` usa `estructuras/`, nunca al revés.
+- `demo.js` muestra en un solo comando cinco secciones numeradas: catálogo con su jerarquía, simulación de la mañana con urgencias, corrección con deshacer y rehacer, historiales finales y búsqueda de un servicio con ruta y precio de paquete.
+- `pruebas/todo.js` tiene 29 pruebas agrupadas por estructura, cada una con OK o FALLA, y termina con código 1 si alguna falla. Se comprobó que detecta errores rompiendo a propósito una copia del proyecto (se desactivó una línea de `Cola.desencolar` y se cambió el descuento del paquete): 7 pruebas pasaron a FALLA y el programa terminó con código 1.
+- El README quedó como documentación del producto: qué hace, cómo ejecutarlo desde cero, la estructura de carpetas, qué estructura se usa para qué y la tabla completa de complejidades.
+
+## Resumen de los 12 MiniRetos
+
+| # | MiniReto | Qué construí | Estructura o técnica | Por qué |
+|---|---|---|---|---|
+| 1 | Nodos enlazados a mano | `Nodo`; atenciones de Lola enlazadas a mano, recorrido con `while`, costo total y un enlace perdido a propósito | Nodos y referencias | Entender que la lista es solo referencias: si se pierde un enlace, el resto queda inalcanzable |
+| 2 | Lista con cabeza y cola | `ListaEnlazada` con `agregarAlInicio`, `agregarAlFinal`, `recorrer`, `aArreglo` | Lista simplemente enlazada con referencias a cabeza y cola | Agregar al final y al inicio en O(1) sin recorrer |
+| 3 | Correcciones | `buscar`, `insertarDespuesDe`, `eliminar` con casos borde (cabeza, cola, lista vacía) | Recorrido con nodo anterior y actual | Corregir el historial sin dejarlo "cortado"; eliminar la cola exige recorrer porque cada nodo solo conoce al siguiente |
+| 4 | Registro clínico v0.1 | `RegistroClinico`, reporte con totales y última vacunación, comparación lista vs arreglo | `Map` + una lista por mascota | El `Map` encuentra el historial por nombre en O(1); la lista guarda el orden cronológico |
+| 5 | Cola | `Cola` con nodos; medición con 100.000 turnos | Cola FIFO con frente y final | Desencolar en O(1): `shift()` fue ~150 veces más lento con 100.000 turnos |
+| 6 | Recepción con prioridad | `Recepcion` y simulación por eventos del sábado, verificada contra un cálculo manual | Dos colas FIFO (urgencias y generales) | Prioridad entre tipos y orden de llegada dentro de cada uno, sin ordenar nada |
+| 7 | Pila y Editor | `Pila` con nodos y `Editor` con deshacer/rehacer | Dos pilas LIFO y acciones reversibles | Lo último que se hizo es lo primero que se revierte; una acción nueva vacía rehacer |
+| 8 | Integración v0.2 | Simulación completa: atención, historiales, error corregido con deshacer | Composición de cola, pila, lista y `Map` | Probar que las piezas funcionan juntas con la mañana del sábado |
+| 9 | Catálogo recursivo | `contarServicios`, `listarCatalogo`, `profundidad`; traza de pila de llamadas | Recursión sobre objetos anidados | La estructura es recursiva: el código no cambia al agregar niveles |
+| 10 | Rutas, búsquedas y paquetes | `buscarServicio`, `rutaDeServicio`, `precioPaquete`, `serviciosEnRango` | Retorno temprano, rutas armadas al volver, función auxiliar separada del descuento | Hallar dónde está cada servicio y evitar el descuento repetido en cada llamada |
+| 11 | Recursión en listas | Operaciones recursivas sobre `ListaEnlazada`, comparación con las iterativas y desbordamiento con 100.000 nodos | Recursión sobre nodos y pila de llamadas | Saber cuándo la recursión sirve y cuándo no: memoria O(n), `RangeError` y tiempo ~3 a 8 veces mayor |
+| 12 | Demostración y v1.0 | Reorganización en carpetas, `demo.js`, `pruebas/todo.js`, README y esta bitácora | Módulos, pruebas automáticas OK/FALLA | Entregar algo que otra persona pueda ejecutar y continuar |
+
+## Qué estructura elegí para cada problema y por qué
+
+| Problema | Estructura elegida | Por qué | Alternativa descartada |
+|---|---|---|---|
+| Guardar las atenciones de una mascota en orden, con altas al final, altas antiguas al inicio y correcciones en medio | Lista enlazada con cabeza y cola | Insertar y quitar no mueve elementos; agregar en los extremos es O(1) | Arreglo: `unshift` y `shift` mueven todo (O(n)) |
+| Encontrar el historial de una mascota por su nombre | `Map` | Búsqueda por clave en O(1) promedio | Recorrer una lista de mascotas: O(n) |
+| Atender por orden de llegada | Cola (FIFO) | Encolar y desencolar en O(1) | Arreglo con `shift()`: O(n) por turno |
+| Urgencias antes que consultas generales | Dos colas | La prioridad es "una cola entera antes que la otra"; cada una mantiene su orden de llegada | Una sola cola ordenada: habría que insertar en medio |
+| Deshacer y rehacer | Dos pilas (LIFO) | Se revierte lo último que se hizo; la segunda pila guarda lo deshecho | Guardar copias completas del historial: mucha memoria |
+| Catálogo con categorías dentro de categorías | Objetos anidados + funciones recursivas | La estructura es recursiva y la profundidad es pequeña (4 niveles) | Ciclos anidados: fijarían la profundidad en el código |
+| Sumar, contar o buscar en un historial largo | Iteración | Memoria O(1), más rápida y sin riesgo de `RangeError` | Recursión: memoria O(n) y falla con ~10.000 nodos |
+| Mostrar el historial del más reciente al más antiguo | Recursión (la pila de llamadas) | Es la forma más corta de recorrer al revés una lista simple sin arreglos; el historial de una mascota es corto | Arreglo auxiliar con `reverse()`: también O(n) de memoria |
+
+### Lo que me llevo del proyecto
+- **Elegir por el problema, no por la moda:** la cola ganó en la sala de espera, la lista en el historial y el arreglo (con `reverse()`) quedó como respaldo.
+- **O(1) no significa "igual de rápido":** crear nodos fue más lento que `push`, pero escala mejor; la recursión y la iteración eran O(n) y aun así una era 8 veces más lenta.
+- **La complejidad de una clase compuesta es la de su pieza más lenta:** `deshacer` es O(n) por la lista, no por la pila.
+- **Las pruebas deben poder fallar:** se comprobó rompiendo código a propósito.
+- **Los casos borde (vacío, un solo elemento, el último, inexistente) concentran los errores** y por eso están en cada grupo de `pruebas/todo.js`.
+
+### Verificación de lanzamiento: clonar y ejecutar desde cero
+
+Después del commit de lanzamiento se clonó el repositorio en una carpeta nueva (`git clone`) y, sin instalar nada, se ejecutó:
+
+| Comando | Resultado |
+|---|---|
+| `node demo.js` | Las cinco secciones sin errores (código de salida 0). La salida es idéntica a la del proyecto original |
+| `node pruebas/todo.js` | 29 OK, 0 FALLA (código de salida 0) |
+| `node pruebas/lista.js`, `node pruebas/cola.js`, `node pruebas/nodos.js` | OK |
+| `node src/reporte.js`, `node src/simulacion.js` | OK |
+
+El clon contiene 12 commits (uno por MiniReto) y las etiquetas `v0.1`, `v0.2` y `v1.0`. Todo lo necesario para ejecutarlo está versionado: no depende de archivos locales ni de librerías externas.

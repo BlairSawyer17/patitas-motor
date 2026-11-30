@@ -1,4 +1,4 @@
-const Pila = require('./Pila');
+const Pila = require('../estructuras/Pila');
 
 // Envuelve a un RegistroClinico y permite deshacer/rehacer.
 // Cada acción se guarda como un objeto que dice qué se hizo y con qué datos revertirla:

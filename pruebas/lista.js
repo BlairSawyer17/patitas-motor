@@ -1,5 +1,5 @@
 const assert = require('assert');
-const ListaEnlazada = require('../src/ListaEnlazada');
+const ListaEnlazada = require('../src/estructuras/ListaEnlazada');
 
 // Verifica el estado completo de la lista tras una operación.
 function verificar(nombre, lista, esperado, clave = (x) => x) {

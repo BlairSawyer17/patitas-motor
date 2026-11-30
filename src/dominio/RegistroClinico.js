@@ -1,4 +1,4 @@
-const ListaEnlazada = require('./ListaEnlazada');
+const ListaEnlazada = require('../estructuras/ListaEnlazada');
 
 // Composición: el registro TIENE una ListaEnlazada por mascota.
 // Índice: Map (nombre de mascota -> historial). Buscar el historial es O(1) promedio.

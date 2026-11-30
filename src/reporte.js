@@ -1,4 +1,4 @@
-const RegistroClinico = require('./RegistroClinico');
+const RegistroClinico = require('./dominio/RegistroClinico');
 
 // Datos digitalizados hasta ahora (costos en pesos colombianos).
 const datos = [

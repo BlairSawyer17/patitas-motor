@@ -1,5 +1,5 @@
-const Recepcion = require('./Recepcion');
-const Editor = require('./Editor');
+const Recepcion = require('./estructuras/Recepcion');
+const Editor = require('./dominio/Editor');
 const { cargarRegistro } = require('./reporte');
 
 const DURACION_ATENCION = 20;   // minutos, un solo consultorio
