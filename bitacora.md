@@ -556,3 +556,113 @@ Qué estructura resuelve qué: **FIFO** cuando importa quién llegó primero (la
 - Una estructura no es "mejor" en abstracto: la cola gana en la sala de espera porque nadie necesita acceder al turno número k, y la lista gana en el historial porque se agrega al final y se corrige en medio.
 - La complejidad de una clase compuesta es la de la peor pieza que toca: `deshacer` es O(n) no por la `Pila` sino por la `ListaEnlazada` que revierte.
 - Un control automático ("¿quedó en el historial de su mascota?") detecta errores de registro sin depender de que alguien los note.
+
+---
+
+## Sesión 9: catálogo de servicios y recursión
+
+### Nota sobre los datos
+El catálogo llegó con restos de etiquetas HTML pegadas dentro del código (`</code><br><code style=...>`), que lo hacían inválido como JavaScript. Se limpió y se reformateó con sangría; los nombres, precios y la anidación son los de la directora. Se comprobó que las llaves y corchetes cierran correctamente y que el catálogo original tiene **9 servicios**.
+
+### Convención de profundidad
+La raíz ("Patitas") cuenta como el nivel 1. Una categoría sin subcategorías tiene profundidad 1. Entonces el catálogo original tiene 3 niveles: Patitas › Consultas › Especializada.
+
+### Diseño de cada función (antes de programar)
+
+Toda función recursiva sobre el catálogo se piensa con tres preguntas: ¿cuándo me detengo? (caso base), ¿cómo hago el problema más pequeño? (reducción) y ¿cómo junto las respuestas? (combinación).
+
+| Función | Caso base | Reducción | Combinación |
+|---|---|---|---|
+| `contarServicios(categoria)` | Categoría sin subcategorías: el `for...of` no itera y queda solo la cuenta de sus propios servicios (implícito) | Llamar a la misma función con cada subcategoría | **Sumar**: servicios propios + lo que devuelve cada subcategoría |
+| `listarCatalogo(categoria, nivel)` | Categoría sin subcategorías: imprime su nombre y servicios y no hace más llamadas (implícito) | Llamar con cada subcategoría y `nivel + 1` | Ninguna: no devuelve nada; el **efecto** (imprimir) ocurre en orden: primero el nombre, luego servicios, luego subcategorías |
+| `profundidad(categoria)` | Categoría sin subcategorías: el máximo de los hijos queda en 0 y la profundidad es 1 (implícito) | Llamar con cada subcategoría | **1 + máximo** de las profundidades de las subcategorías (no la suma: los niveles de ramas distintas no se acumulan) |
+
+Ideas clave:
+- Ninguna función necesita un `if` explícito para el caso base: cuando `subcategorias` es `[]`, el `for...of` simplemente no ejecuta ninguna llamada recursiva.
+- La sangría de `listarCatalogo` es `" ".repeat(nivel * 2)`: el nivel viaja como parámetro y crece en cada llamada.
+- No hay ciclos anidados de profundidad fija: hay un `for...of` por función, y la profundidad la maneja la recursión, así que el código no cambia si el catálogo gana niveles.
+
+### Resultados con el catálogo original
+
+| Llamada | Resultado |
+|---|---|
+| `contarServicios(catalogo)` | **9** |
+| `profundidad(catalogo)` | **3** (Patitas › Consultas › Especializada) |
+| `contarServicios(Cirugías)` | 3 |
+| `profundidad(Vacunas)` (una categoría sin subcategorías) | 1 |
+
+### Agregar una subcategoría sin cambiar el código
+
+Se agregó "Oftalmología" (con el servicio "Consulta oftalmológica", $160.000) dentro de "Especializada", **solo editando los datos** de `src/catalogo.js`. Las tres funciones no se tocaron:
+
+| Llamada | Antes | Después |
+|---|---|---|
+| `contarServicios(catalogo)` | 9 | **10** |
+| `profundidad(catalogo)` | 3 | **4** |
+| `contarServicios(Especializada)` | 2 | 3 |
+| `profundidad(Especializada)` | 1 | 2 |
+| `listarCatalogo(catalogo)` | no mostraba Oftalmología | muestra las dos líneas nuevas, con la sangría de un nivel más |
+
+Por qué funciona: ninguna función "sabe" cuántos niveles hay. Cada una resuelve su categoría y delega las subcategorías a la misma función; un nivel más es una llamada recursiva más.
+
+Salida de `listarCatalogo(catalogo)` con el catálogo actual:
+
+```
+Patitas
+  Consultas
+    - Consulta general: $60.000
+    - Consulta a domicilio: $90.000
+    Especializada
+      - Dermatología: $110.000
+      - Cardiología: $130.000
+      Oftalmología
+        - Consulta oftalmológica: $160.000
+  Cirugías
+    Esterilización
+      - Gata: $280.000
+      - Perra: $350.000
+    Limpieza dental
+      - Con anestesia: $150.000
+  Vacunas
+    - Rabia: $45.000
+    - Triple felina: $85.000
+```
+
+(La sangría crece 2 espacios por nivel: `" ".repeat(nivel * 2)`.)
+
+### Traza de la pila de llamadas: `contarServicios` sobre "Cirugías"
+
+Cada `→` es una llamada que se **apila**; cada `←` es una que termina y se **desapila** devolviendo su valor a quien la llamó.
+
+```
+→ contarServicios("Cirugías")   pila: [Cirugías]
+    total = 0 (sin servicios propios)
+    → contarServicios("Esterilización")   pila: [Cirugías > Esterilización]
+        total = 2 (servicios propios: Gata, Perra) · sin subcategorías: caso base
+    ← devuelve 2   pila: [Cirugías]
+    total = 0 + 2 = 2
+    → contarServicios("Limpieza dental")   pila: [Cirugías > Limpieza dental]
+        total = 1 (servicios propios: Con anestesia) · sin subcategorías: caso base
+    ← devuelve 1   pila: [Cirugías]
+    total = 2 + 1 = 3
+← devuelve 3   pila: []
+
+Resultado: 3   (profundidad máxima de la pila de llamadas: 2)
+```
+
+Cómo leerla:
+- Primero se apila `Cirugías` (no tiene servicios propios: total 0). El `for...of` toma su primera subcategoría y apila `Esterilización`.
+- `Esterilización` cuenta sus 2 servicios; como `subcategorias` es `[]`, el ciclo no itera: **caso base**. Devuelve 2 y se desapila; la pila vuelve a quedar solo con `Cirugías`.
+- `Cirugías` suma 0 + 2 y sigue con su segunda subcategoría: apila `Limpieza dental`, que devuelve 1.
+- `Cirugías` suma 2 + 1 = **3** y termina: la pila queda vacía.
+- Nunca hay más de 2 llamadas apiladas a la vez: la pila crece con la **profundidad** del catálogo, no con el número de servicios.
+
+### Complejidad (n = categorías + servicios; p = profundidad)
+
+| Función | Tiempo | Memoria (pila de llamadas) |
+|---|---|---|
+| `contarServicios` | O(n): visita cada categoría una vez | O(p) |
+| `listarCatalogo` | O(n) | O(p) |
+| `profundidad` | O(c), c = número de categorías | O(p) |
+
+Comprobación del criterio "sin ciclos anidados de profundidad fija": cada función tiene un solo `for...of` (anidación máxima de ciclos = 1); la profundidad la resuelve la recursión.
