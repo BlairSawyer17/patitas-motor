@@ -769,3 +769,111 @@ Por qué es incorrecto:
 - La regla de negocio ("10 % sobre el total") habla del **total**, así que el descuento es una operación sobre el resultado final, no sobre cada parte.
 
 Corrección: **separar** la suma recursiva (`sumaServicios`, sin descuento) del descuento (`precioPaquete`, una sola vez al final).
+
+---
+
+## Sesión 11: recursión sobre la lista enlazada
+
+### Idea del líder técnico
+Una lista enlazada es **un nodo seguido de otra lista más pequeña**: `cabeza → (resto de la lista)`. Eso es exactamente la forma de un problema recursivo: se resuelve el nodo actual y se delega el resto a la misma función.
+
+### Diseño de cada operación (antes de programar)
+
+Cada método público llama a una función auxiliar que recibe un **nodo** (el nodo desde el cual se resuelve el resto de la lista).
+
+| Operación | Caso base (nodo `null`) | Reducción | Combinación |
+|---|---|---|---|
+| `tamanioRecursivo()` → `_tamanioDesde(nodo)` | `null` → 0 | `_tamanioDesde(nodo.siguiente)` | 1 + tamaño del resto |
+| `costoTotalRecursivo()` → `_costoDesde(nodo)` | `null` → 0 | `_costoDesde(nodo.siguiente)` | costo de este nodo + costo del resto |
+| `buscarRecursivo(condicion)` → `_buscarDesde(nodo, condicion)` | `null` → `null` (no está) | `_buscarDesde(nodo.siguiente, condicion)` | **Retorno temprano:** si este nodo cumple la condición, devolver su dato sin seguir; si no, devolver lo que encuentre el resto |
+| `imprimirAlReves()` → `_alRevesDesde(nodo)` | `null` → no hace nada | `_alRevesDesde(nodo.siguiente)` | **Imprimir DESPUÉS de la llamada recursiva**: primero se imprime el resto (lo más reciente) y al volver este nodo |
+
+### Por qué la pila de llamadas imprime al revés sin ayuda
+
+En una lista simplemente enlazada solo se puede avanzar (de cada nodo al siguiente), nunca retroceder. Para mostrar del último al primero hace falta "recordar" el camino de ida. Normalmente eso se haría con un arreglo o una pila explícita; con la recursión **lo hace la pila de llamadas**:
+
+```
+_alRevesDesde(Lola 02/02)        ← se apila; pendiente: imprimir 02/02 DESPUÉS
+  _alRevesDesde(Lola 15/03)      ← se apila; pendiente: imprimir 15/03
+    _alRevesDesde(Lola 20/05)    ← se apila; pendiente: imprimir 20/05
+      _alRevesDesde(null)        ← caso base: no imprime, vuelve
+    imprime 20/05                ← la última llamada pendiente se resuelve primero (LIFO)
+  imprime 15/03
+imprime 02/02
+```
+
+Cada llamada apilada guarda su nodo y lo que le falta por hacer ("imprimirme"). Como la pila es LIFO, las llamadas pendientes se resuelven en orden inverso al de la ida: la pila de llamadas **es** la pila explícita que no escribimos. La clave es la línea `console.log` colocada **después** de la llamada recursiva; si estuviera antes, imprimiría en orden normal.
+
+### Verificación: recursivas vs iterativas con Lola, Toby y Mía
+
+Se compararon con el historial de cada mascota (las iterativas son `recorrer` con un contador o acumulador, `obtenerTamanio()`, `costoTotal` del registro y `buscar`):
+
+| Mascota | Tamaño (recursiva = iterativa) | Costo total (recursiva = iterativa) | `buscarRecursivo` de la última vacunación |
+|---|---|---|---|
+| Lola | 3 = 3 | $275.000 = $275.000 | 02/02 Vacunación anual (igual a la iterativa) |
+| Toby | 3 = 3 | $265.000 = $265.000 | 05/04 Vacunación anual (igual a la iterativa) |
+| Mía | 2 = 2 | $280.000 = $280.000 | null (igual a la iterativa) |
+
+Las tres versiones coinciden en todos los casos, incluida la lista vacía (tamaño 0, costo 0, búsqueda `null`).
+
+`imprimirAlReves()` sobre el historial de Lola (no se usó ningún arreglo ni pila explícita):
+
+```
+20/05 | Limpieza dental | Dra. Ríos | $150.000
+15/03 | Control de peso | Dr. Gómez | $40.000
+02/02 | Vacunación anual | Dra. Ríos | $85.000
+```
+
+Se verificó además, para las tres mascotas, que la salida es exactamente el historial en orden inverso (`aArreglo().reverse()`).
+
+### Experimento: 100.000 atenciones
+
+Se generó una lista con 100.000 atenciones y se llamó a los métodos recursivos:
+
+```
+tamanio (contador): 100000 | tamaño iterativo: 100000 | costo iterativo: 100000000
+tamanioRecursivo     → RangeError: Maximum call stack size exceeded
+costoTotalRecursivo  → RangeError: Maximum call stack size exceeded
+buscarRecursivo (busca el último) → RangeError: Maximum call stack size exceeded
+```
+
+**Qué pasó y por qué:** cada llamada recursiva queda **apilada** en la pila de llamadas hasta que la llamada del nodo siguiente termine: `_tamanioDesde` no puede devolver `1 + ...` hasta conocer el resultado del resto. Con n nodos hay n llamadas pendientes a la vez, es decir, **memoria O(n)**. La pila de llamadas tiene un tamaño fijo (≈ 1 MB en Node por defecto) y 100.000 llamadas no caben: JavaScript lanza `RangeError`. Las versiones iterativas recorren los mismos 100.000 nodos con memoria O(1) y sin problema.
+
+Detalles medidos (Node 22):
+- **Límite:** en tres corridas, la recursión sobre `tamanioRecursivo` falló al pasar de unos **10.200 a 13.300 nodos** (el valor exacto cambia según el estado del motor). A ojo, cada llamada apilada cuesta del orden de 75 a 100 bytes de pila.
+- **El tamaño de la lista no es el problema, la recursión sí:** el mismo historial de 100.000 atenciones se recorre bien con un ciclo.
+- **¿Subir la pila lo arregla?** No es una solución. Con `node --stack-size=4000` siguió fallando y con `node --stack-size=30000` el proceso se cayó con *Segmentation fault* (código 139), porque la pila del sistema operativo es más pequeña que lo que se le pidió a V8. Es un parche frágil, no un diseño.
+- **`buscarRecursivo` solo apila hasta el nodo donde encuentra el dato:** buscar algo en el nodo 100 usa 100 llamadas, aunque la lista tenga 100.000. En el experimento se buscó el último para el peor caso.
+- JavaScript no hace optimización de "llamada en cola", así que aunque `buscarRecursivo` termine con un `return` de la llamada recursiva, igual se apila.
+
+### Tiempo con un tamaño seguro (5.000 nodos)
+
+Microsegundos por llamada (promedio de 2.000 llamadas; valores de la máquina de prueba, dos corridas):
+
+| Operación | Iterativa | Recursiva |
+|---|---|---|
+| Tamaño | 10,4 a 10,9 µs | 81,7 a 91,3 µs |
+| Costo total | 12,5 a 14,1 µs | 91,5 a 100,5 µs |
+| Buscar (el último nodo) | 29,4 a 38,5 µs | 105,7 a 109,4 µs |
+
+Ambas son O(n), pero la recursiva es entre 3 y 8 veces más lenta: crear y destruir una llamada por nodo cuesta más que avanzar un puntero en un ciclo. Es un factor constante, no un cambio de complejidad.
+
+### Tabla de complejidad: iterativa vs recursiva (n = nodos de la lista)
+
+| Operación | Iterativa: tiempo | Iterativa: memoria | Recursiva: tiempo | Recursiva: memoria |
+|---|---|---|---|---|
+| Tamaño | O(n) recorriendo (**O(1)** con el contador `tamanio`) | O(1) | O(n) | **O(n)** (pila de llamadas) |
+| Costo total | O(n) | O(1) | O(n) | **O(n)** |
+| Buscar | O(n) peor caso | O(1) | O(n) peor caso | **O(k)** si lo encuentra en el nodo k; O(n) peor caso |
+| Imprimir al revés | O(n) | **O(n)** con un arreglo o pila explícita (O(1) invirtiendo la lista dos veces, pero la modifica temporalmente) | O(n) | **O(n)** (pila de llamadas) |
+
+### Decisión: qué versión es la oficial en el motor
+
+| Operación | Versión oficial | Justificación |
+|---|---|---|
+| Tamaño | **`obtenerTamanio()`** (contador, O(1)) | Ni iterativa ni recursiva: el contador evita recorrer. `tamanioRecursivo` queda solo como ejercicio y demostración del límite de la pila |
+| Costo total | **Iterativa** (`recorrer`, como `RegistroClinico.costoTotal`) | Mismo tiempo asintótico, memoria O(1), unas 7 veces más rápida y sin riesgo de `RangeError` |
+| Buscar | **Iterativa** (`buscar`) | Igual: memoria O(1), más rápida y segura. Un historial muy largo no debe poder tumbar el sistema |
+| Imprimir al revés | **Recursiva** (`imprimirAlReves`) | Es el caso donde la recursión se justifica: cualquier alternativa no destructiva necesita O(n) de memoria de todos modos (arreglo o pila), y la recursiva es la más corta y clara. Riesgo aceptado: falla pasados unos 10.000 atenciones por mascota, muy por encima de un historial real (decenas). Si algún día hiciera falta, se reemplaza por un arreglo con `reverse()` |
+
+Regla general que me llevo: la recursión es excelente cuando la **estructura es recursiva** (el catálogo anidado, con profundidad pequeña); sobre una lista enlazada larga, cuya "profundidad" es su largo, el ciclo es más seguro y más rápido.

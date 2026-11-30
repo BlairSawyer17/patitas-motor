@@ -1,5 +1,13 @@
 const Nodo = require('./Nodo');
 
+// Formato por defecto de imprimirAlReves: una atención clínica o cualquier otro dato.
+function formatoPorDefecto(dato) {
+  if (dato !== null && typeof dato === 'object' && 'motivo' in dato) {
+    return `${dato.fecha} | ${dato.motivo} | ${dato.veterinario} | $${dato.costo.toLocaleString('es-CO')}`;
+  }
+  return String(dato);
+}
+
 class ListaEnlazada {
   constructor() {
     this.cabeza = null; // primer nodo
@@ -109,6 +117,52 @@ class ListaEnlazada {
     actual.siguiente = null;             // desconectar el nodo eliminado
     this.tamanio--;
     return actual.dato;
+  }
+
+  // ---------- Versiones recursivas (caso base: nodo null) ----------
+  // Cada método público delega en una función auxiliar que recibe un nodo.
+  // Memoria: O(n) de pila de llamadas (una llamada apilada por nodo).
+
+  tamanioRecursivo() {
+    return this._tamanioDesde(this.cabeza);
+  }
+
+  _tamanioDesde(nodo) {
+    if (nodo === null) return 0;
+    return 1 + this._tamanioDesde(nodo.siguiente);
+  }
+
+  // Suma el campo `costo` de cada atención.
+  costoTotalRecursivo() {
+    return this._costoDesde(this.cabeza);
+  }
+
+  _costoDesde(nodo) {
+    if (nodo === null) return 0;
+    return nodo.dato.costo + this._costoDesde(nodo.siguiente);
+  }
+
+  // Devuelve el primer dato que cumple la condición, o null. Retorno temprano.
+  buscarRecursivo(condicion) {
+    return this._buscarDesde(this.cabeza, condicion);
+  }
+
+  _buscarDesde(nodo, condicion) {
+    if (nodo === null) return null;
+    if (condicion(nodo.dato)) return nodo.dato;
+    return this._buscarDesde(nodo.siguiente, condicion);
+  }
+
+  // Muestra del más reciente al más antiguo, sin arreglos ni pilas explícitas:
+  // imprime DESPUÉS de la llamada recursiva, así la pila de llamadas invierte el orden.
+  imprimirAlReves(formato = formatoPorDefecto) {
+    this._alRevesDesde(this.cabeza, formato);
+  }
+
+  _alRevesDesde(nodo, formato) {
+    if (nodo === null) return;
+    this._alRevesDesde(nodo.siguiente, formato);
+    console.log(formato(nodo.dato));
   }
 }
 
