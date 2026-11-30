@@ -89,4 +89,66 @@ function profundidad(categoria) {
   return 1 + maxHijos;
 }
 
-module.exports = { catalogo, contarServicios, listarCatalogo, profundidad };
+// Busca un servicio por nombre en la categoría y en todas sus subcategorías.
+// Retorno temprano: se detiene en cuanto lo encuentra.
+function buscarServicio(categoria, nombre) {
+  for (const servicio of categoria.servicios) {
+    if (servicio.nombre === nombre) return servicio;
+  }
+  for (const sub of categoria.subcategorias) {
+    const encontrado = buscarServicio(sub, nombre);
+    if (encontrado !== null) return encontrado;      // no seguir buscando
+  }
+  return null;
+}
+
+// Devuelve la ruta completa hasta el servicio, por ejemplo
+// ["Patitas", "Cirugías", "Esterilización", "Gata"], o null si no existe.
+function rutaDeServicio(categoria, nombre) {
+  for (const servicio of categoria.servicios) {
+    if (servicio.nombre === nombre) return [categoria.nombre, servicio.nombre];
+  }
+  for (const sub of categoria.subcategorias) {
+    const resto = rutaDeServicio(sub, nombre);
+    if (resto !== null) return [categoria.nombre, ...resto]; // se antepone al volver
+  }
+  return null;
+}
+
+// Auxiliar recursiva: suma TODOS los servicios de la categoría y sus subcategorías (sin descuento).
+function sumaServicios(categoria) {
+  let total = 0;
+  for (const servicio of categoria.servicios) total += servicio.precio;
+  for (const sub of categoria.subcategorias) total += sumaServicios(sub);
+  return total;
+}
+
+const DESCUENTO_PAQUETE = 10; // por ciento
+
+// Principal: suma recursiva primero y descuento UNA sola vez, al final.
+function precioPaquete(categoria) {
+  const total = sumaServicios(categoria);
+  return (total * (100 - DESCUENTO_PAQUETE)) / 100;
+}
+
+// Auxiliar recursiva: agrega al arreglo `acumulado` los servicios con min <= precio <= max.
+function recolectarEnRango(categoria, min, max, acumulado) {
+  for (const servicio of categoria.servicios) {
+    if (servicio.precio >= min && servicio.precio <= max) acumulado.push(servicio);
+  }
+  for (const sub of categoria.subcategorias) {
+    recolectarEnRango(sub, min, max, acumulado);
+  }
+}
+
+// Principal: devuelve todos los servicios con precio entre min y max (inclusive), en cualquier nivel.
+function serviciosEnRango(categoria, min, max) {
+  const encontrados = [];
+  recolectarEnRango(categoria, min, max, encontrados);
+  return encontrados;
+}
+
+module.exports = {
+  catalogo, contarServicios, listarCatalogo, profundidad,
+  buscarServicio, rutaDeServicio, precioPaquete, serviciosEnRango,
+};

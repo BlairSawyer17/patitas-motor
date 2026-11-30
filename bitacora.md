@@ -666,3 +666,106 @@ Cómo leerla:
 | `profundidad` | O(c), c = número de categorías | O(p) |
 
 Comprobación del criterio "sin ciclos anidados de profundidad fija": cada función tiene un solo `for...of` (anidación máxima de ciclos = 1); la profundidad la resuelve la recursión.
+
+---
+
+## Sesión 10: rutas, búsquedas y paquetes del catálogo
+
+### Diseño de cada función (antes de programar)
+
+| Función | Caso base | Reducción | Combinación |
+|---|---|---|---|
+| `buscarServicio(categoria, nombre)` | Si el servicio está entre los **servicios propios**, se devuelve. Si no hay subcategorías y no estaba, devuelve `null` (implícito: el ciclo no itera) | Buscar en cada subcategoría | **Retorno temprano:** si una subcategoría devuelve algo distinto de `null`, se devuelve de inmediato y no se sigue buscando; si devuelve `null`, se prueba la siguiente |
+| `rutaDeServicio(categoria, nombre)` | Servicio entre los propios: devuelve `[categoria.nombre, servicio.nombre]`. Sin encontrarlo y sin subcategorías: `null` | Pedir la ruta a cada subcategoría | Si una subcategoría devuelve una ruta, **anteponerle** el nombre de esta categoría: `[categoria.nombre, ...resto]`. La ruta se arma al **volver** de la recursión, de adentro hacia afuera |
+| `sumaServicios(categoria)` (auxiliar recursiva) | Sin subcategorías: suma de sus servicios propios | Sumar cada subcategoría | **Sumar** propios + resultados de las subcategorías. **Sin descuento** |
+| `precioPaquete(categoria)` (principal) | — (no es recursiva) | Llama una sola vez a `sumaServicios` | Aplica el **10 % de descuento una sola vez**, al total |
+| `serviciosEnRango(categoria, min, max)` (principal) + `recolectarEnRango` (auxiliar) | Sin subcategorías: revisa solo los propios | La auxiliar se llama con cada subcategoría y **el mismo arreglo acumulador** | **Acumular:** cada servicio con `min <= precio <= max` se agrega al arreglo compartido. La principal crea el arreglo y lo devuelve |
+
+Decisiones:
+- **Separar suma y descuento** es la clave de `precioPaquete`: la parte recursiva solo suma; el descuento es un paso final que no se repite.
+- El descuento se calcula con enteros, `total * (100 - 10) / 100`, para evitar que los decimales de punto flotante ensucien el resultado.
+- Los rangos son **inclusivos** (un servicio de exactamente `max` entra).
+- Casos borde: servicio inexistente (`null`), categoría vacía (sin servicios ni subcategorías: paquete $0, rango `[]`, búsqueda `null`).
+
+### Complejidad (n = categorías + servicios; p = profundidad)
+
+| Función | Tiempo | Memoria (pila de llamadas) |
+|---|---|---|
+| `buscarServicio` | O(n) peor caso; se detiene al encontrarlo | O(p) |
+| `rutaDeServicio` | O(n) peor caso; la ruta suma O(p) al construirse | O(p) |
+| `precioPaquete` | O(n) | O(p) |
+| `serviciosEnRango` | O(n): debe revisar todo el catálogo | O(p) más el arreglo con los resultados |
+
+### Pruebas: un servicio del primer nivel, uno del más profundo y uno que no existe
+
+| Caso | Nombre buscado | `buscarServicio` | `rutaDeServicio` |
+|---|---|---|---|
+| primer nivel (Vacunas) | `Rabia` | { Rabia, $45.000 } | Patitas › Vacunas › Rabia |
+| más profundo (nivel 4) | `Consulta oftalmológica` | { Consulta oftalmológica, $160.000 } | Patitas › Consultas › Especializada › Oftalmología › Consulta oftalmológica |
+| no existe | `Peluquería` | `null` | `null` |
+| ejemplo de la guía | `Gata` | { Gata, $280.000 } | Patitas › Cirugías › Esterilización › Gata |
+
+Casos borde también verificados: una categoría vacía (sin servicios ni subcategorías) devuelve `null` en las búsquedas, `$0` en el paquete y `[]` en el rango.
+
+### `buscarServicio` se detiene al encontrar el servicio
+
+Para comprobarlo se cuenta cuántas categorías entra a revisar la búsqueda (catálogo de 8 categorías):
+
+| Servicio buscado | Categorías visitadas, en orden | Visitadas |
+|---|---|---|
+| `Dermatología` | Patitas › Consultas › Especializada | 3 de 8 |
+| `Rabia` (casi al final) | Patitas › Consultas › Especializada › Oftalmología › Cirugías › Esterilización › Limpieza dental › Vacunas | 8 de 8 |
+| `Peluquería` (no existe) | todas | 8 de 8 |
+
+Buscar "Dermatología" nunca entra a Cirugías ni a Vacunas: el `return` temprano sube por la pila de llamadas y cierra la búsqueda. Solo cuando el servicio no existe se recorre todo el catálogo.
+
+### `precioPaquete`
+
+| Paquete | Suma de servicios | Con 10 % de descuento |
+|---|---|---|
+| Cirugías (280.000 + 350.000 + 150.000) | $780.000 | **$702.000** |
+| Vacunas (45.000 + 85.000) | $130.000 | $117.000 |
+| Catálogo completo | $1.460.000 | $1.314.000 |
+| Categoría vacía | $0 | $0 |
+
+### `serviciosEnRango(catalogo, 80000, 150000)`: cinco servicios
+
+| Servicio | Precio | Categoría |
+|---|---|---|
+| Consulta a domicilio | $90.000 | Patitas › Consultas |
+| Dermatología | $110.000 | Patitas › Consultas › Especializada |
+| Cardiología | $130.000 | Patitas › Consultas › Especializada |
+| Con anestesia | $150.000 | Patitas › Cirugías › Limpieza dental |
+| Triple felina | $85.000 | Patitas › Vacunas |
+
+Quedan fuera Consulta general ($60.000), Rabia ($45.000), Gata ($280.000), Perra ($350.000) y la consulta oftalmológica ($160.000). El límite es inclusivo: "Con anestesia" ($150.000) entra.
+
+### El error más común: aplicar el descuento en cada llamada recursiva
+
+Versión **incorrecta** (el descuento está dentro de la recursión):
+
+```js
+function paqueteIncorrecto(categoria) {
+  let total = /* servicios propios */;
+  for (const sub of categoria.subcategorias) total += paqueteIncorrecto(sub);
+  return total * 0.9;   // ← se aplica en CADA llamada
+}
+```
+
+Resultado con "Cirugías", paso a paso (cada `←` de la recursión descuenta otra vez):
+
+| Llamada | Cálculo | Resultado |
+|---|---|---|
+| `paqueteIncorrecto(Esterilización)` | (280.000 + 350.000) × 0,9 = 630.000 × 0,9 | $567.000 |
+| `paqueteIncorrecto(Limpieza dental)` | 150.000 × 0,9 | $135.000 |
+| `paqueteIncorrecto(Cirugías)` | (0 + 567.000 + 135.000) × 0,9 = 702.000 × 0,9 | **$631.800** |
+| Versión correcta | 780.000 × 0,9 (una sola vez) | **$702.000** |
+
+
+Por qué es incorrecto:
+- El paquete debía tener **10 %** de descuento ($78.000 sobre $780.000) y esta versión da **$148.200 (19 %)**: la clínica cobraría $70.200 de menos por cada paquete de Cirugías.
+- Cada servicio recibe un descuento por **cada nivel que atraviesa** al subir. "Gata" está en Esterilización, dentro de Cirugías: queda en 280.000 × 0,9 × 0,9 = **$226.800** en vez de 252.000. Un servicio a más profundidad se descuenta aún más (0,9³, 0,9⁴…).
+- Peor aún: el precio del paquete dependería de **cómo esté organizado** el catálogo. Si mañana se mueve "Gata" un nivel arriba o abajo, el mismo servicio costaría distinto. Con el catálogo completo la versión incorrecta da $1.075.356 en lugar de $1.314.000: $238.644 de diferencia.
+- La regla de negocio ("10 % sobre el total") habla del **total**, así que el descuento es una operación sobre el resultado final, no sobre cada parte.
+
+Corrección: **separar** la suma recursiva (`sumaServicios`, sin descuento) del descuento (`precioPaquete`, una sola vez al final).
