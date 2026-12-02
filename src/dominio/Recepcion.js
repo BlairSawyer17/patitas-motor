@@ -1,4 +1,4 @@
-const Cola = require('./Cola');
+const Cola = require('../estructuras/Cola');
 
 // Recepción con dos colas FIFO: urgencias y generales.
 // Política: las urgencias se atienden antes que cualquier consulta general;

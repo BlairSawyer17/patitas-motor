@@ -68,4 +68,5 @@ for (const nombre of ['Gata', 'Consulta oftalmológica', 'Peluquería']) {
 const enRango = serviciosEnRango(catalogo, 80000, 150000);
 console.log(`\nServicios entre ${pesos(80000)} y ${pesos(150000)}: ${enRango.map((s) => s.nombre).join(', ')}`);
 
+
 console.log('\nFin de la demostración.');

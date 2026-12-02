@@ -1,4 +1,4 @@
-const Recepcion = require('./estructuras/Recepcion');
+const Recepcion = require('./dominio/Recepcion');
 const Editor = require('./dominio/Editor');
 const { cargarRegistro } = require('./reporte');
 
@@ -183,7 +183,7 @@ function ejecutarManana() {
 
 module.exports = {
   simular, imprimirReporte, ejecutarManana, llamarConSeguridad, verificarHistoriales,
-  llegadasSabado, ERRORES_RECEPCIONISTA, formatoHora, aMinutos,
+  llegadasSabado, ERRORES_RECEPCIONISTA, formatoHora, aMinutos, imprimirIncidentes, imprimirHistoriales
 };
 
 if (require.main === module) {
